@@ -26,11 +26,11 @@ a number is an `int` or a `float`. The one thing ignored is the name of inline i
 takes from a memory address, so it changes on every run anyway.
 
 When speedshim meets something it does not reproduce exactly, it runs the original code for that page.
-That happened on 31 of those pages. `speedshim.status()` shows how often and why:
+That happened on 32 of those pages. `speedshim.status()` shows how often and why:
 
 ```python
 >>> speedshim.status()["pdfplumber"]
-{'fast': 2680, 'fallback': {'vertical writing': 3, ...}}
+{'fast': 2682, 'fallback': {'vertical writing': 3, ...}}
 ```
 
 PDFs can be damaged or malicious, so the engine was also run on about 16,000 deliberately corrupted files
