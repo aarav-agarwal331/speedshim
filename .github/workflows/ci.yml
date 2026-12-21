@@ -19,3 +19,33 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install ".[test]"
       - run: pytest -q
+
+  sanitizers:
+    # Runs the tests with memory errors and undefined behaviour made fatal
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ".[test]" -C cmake.build-type=Debug
+        env:
+          CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+      - run: pytest -q
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          LD_PRELOAD: /usr/lib/x86_64-linux-gnu/libasan.so.8:/usr/lib/x86_64-linux-gnu/libstdc++.so.6
+
+  versions:
+    # Every pdfplumber release the shim turns itself on for
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        pdfplumber: ["0.11.9", "0.11.10", "0.11.11"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ".[test]" "pdfplumber==${{ matrix.pdfplumber }}"
+      - run: pytest -q

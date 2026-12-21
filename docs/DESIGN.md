@@ -44,6 +44,10 @@ so `make()` removes negative zeros and gives up past 2^53.
 matrix back. Text drawn next lands in the wrong place until another operator resets it. The results have to
 match, so the engine has the same bug: see `device_ctm_`. The comparison on real PDFs is what found this.
 
+**Small things nobody would guess.** `-0` in a PDF is the int 0, but `-0.` is the float -0.0, and both can show
+up in results. An operator such as `Tf` still works in pdfminer with a stray non-text byte after it, so the
+engine hands those pages over.
+
 **Marked content.** pdfplumber labels "the most recent object" after each paint operator, even when that
 operator drew nothing. So an operator can relabel an older object, and the engine does too.
 
@@ -74,7 +78,10 @@ The tests hold no stored answers. Each one runs the original and the shim on the
 
 - One small PDF per operator and edge case, at four rotations and with a shifted page box.
 - Random drawings and random bytes, made by Hypothesis.
-- 1,206 real PDFs, outside this repository because of their size and licences.
+- 2,206 real PDFs, outside this repository because of their size and licences. 1,000 of them are a slice of
+  the CC-MAIN-2021-31-PDF-UNTRUNCATED web crawl, which turned up two mismatches the test files had not.
+- About 16,000 corrupted files with AddressSanitizer and UBSan, which report memory errors and undefined
+  behaviour. PDFs come from strangers, and a mistake in C++ can be a security hole.
 - pdfplumber's and pdfminer's own test suites, with speedshim on. The only new failure is a pdfplumber test
   that reads the private `page._layout`.
 

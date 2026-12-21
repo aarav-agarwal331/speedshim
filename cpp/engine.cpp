@@ -6,6 +6,7 @@
 // the caller runs the original code for that page. See docs/DESIGN.md.
 #include <pybind11/pybind11.h>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -485,7 +486,9 @@ struct Interp {
             if (it != OPS.end()) execute(it->second);
             // pdfminer ignores unknown operators and leaves their operands in place,
             // but its method lookup would also accept names such as "f_a"
-            else if (val.str.find('_') != std::string::npos) throw Bail{"odd operator"};
+            // and, after dropping bytes that aren't UTF-8, names such as "Tf\x95"
+            else if (std::any_of(val.str.begin(), val.str.end(), [](char ch) { return ch == '_' || (unsigned char)ch > 126; }))
+                throw Bail{"odd operator"};
         }
     }
 };
@@ -748,17 +751,21 @@ private:
             return {};
         size_t at = get(charpos).cast<size_t>(), size = (size_t)PyBytes_GET_SIZE(data.ptr());
         if (at >= size) return {};
-        views_.assign(1, std::string_view(PyBytes_AS_STRING(data.ptr()), size));
-        Lexer lex(views_);
+        // Kept between calls to reuse their memory, and one per thread because Python may
+        // switch threads while literal_ or keyword_ runs
+        thread_local std::vector<std::string_view> views;
+        thread_local Val val;
+        views.assign(1, std::string_view(PyBytes_AS_STRING(data.ptr()), size));
+        Lexer lex(views);
         const char* punct;
         size_t start, end;
         py::object value;
         try {
-            if (!lex.token_at(at, val_, punct, start, end)) return {};
+            if (!lex.token_at(at, val, punct, start, end)) return {};
             if (punct) value = cached(keywords_, punct, true);
-            else if (val_.kind == Val::Name) value = cached(literals_, val_.str, false);
-            else if (val_.kind == Val::Keyword) value = cached(keywords_, val_.str, true);
-            else value = Interp::value(val_);
+            else if (val.kind == Val::Name) value = cached(literals_, val.str, false);
+            else if (val.kind == Val::Keyword) value = cached(keywords_, val.str, true);
+            else value = Interp::value(val);
         } catch (const Bail&) {
             return {};
         }
@@ -776,8 +783,6 @@ private:
 
     py::object original_, parse_main_, literal_, keyword_;
     std::unordered_map<std::string, py::object> literals_, keywords_;
-    std::vector<std::string_view> views_;
-    Val val_;
 };
 
 // The tokenizer on its own, for everything that uses pdfminer without pdfplumber.

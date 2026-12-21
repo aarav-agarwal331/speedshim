@@ -20,18 +20,21 @@ YAML gets faster by using the C parser that PyYAML already ships, on files where
 
 ## Same results
 
-The PDF engine was compared with unmodified pdfplumber on 1,838 pages from 1,206 PDFs: the test files of
-pdf.js, pdfplumber and pdfminer.six. Every object on every page matched, down to the last digit and to whether
+The PDF engine was compared with unmodified pdfplumber on more than 4,500 pages from 2,206 PDFs: the test
+files of pdf.js, pdfplumber and pdfminer.six, and 1,000 PDFs collected from the web. Every object on every page matched, down to the last digit and to whether
 a number is an `int` or a `float`. The one thing ignored is the name of inline images, which pdfminer
 takes from a memory address, so it changes on every run anyway.
 
 When speedshim meets something it does not reproduce exactly, it runs the original code for that page.
-That happened on 26 of the 1,838 pages. `speedshim.status()` shows how often and why:
+That happened on 31 of those pages. `speedshim.status()` shows how often and why:
 
 ```python
 >>> speedshim.status()["pdfplumber"]
-{'fast': 1812, 'fallback': {'vertical writing': 14, ...}}
+{'fast': 2680, 'fallback': {'vertical writing': 3, ...}}
 ```
+
+PDFs can be damaged or malicious, so the engine was also run on about 16,000 deliberately corrupted files
+with memory checking (AddressSanitizer and UBSan) on. It found no memory errors.
 
 It also leaves a library alone if you have a version it was not tested with. Tested: pdfplumber 0.11.9 to
 0.11.11 with pdfminer.six 20251230 and 20260107.

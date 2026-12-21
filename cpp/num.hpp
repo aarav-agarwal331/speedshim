@@ -26,7 +26,7 @@ inline Num make(double v, bool is_int) {
     if (is_int) {
         // Python ints never overflow. Past 2^53 a double no longer holds them exactly.
         if (std::fabs(v) > 9007199254740992.0) throw Bail{"huge integer"};
-        v += 0.0;  // Python has no negative zero int
+        if (v == 0) v = 0;  // Python has no negative zero int
     }
     return {v, is_int};
 }

@@ -1,6 +1,9 @@
 """Every test here compares the engine with unmodified pdfplumber, not with stored answers."""
 
+import io
 import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pdfplumber
 import pytest
@@ -66,6 +69,7 @@ NATIVE = {
     "unknown operators keep operands": b"1 2 3 foo 0 0 10 10 re f",
     "missing operands": b"5 l 1 0 0 cm 0 0 9 9 re f",
     "numbers": b"BT /F1 +12. Tf -.5 0.1234567890123456789 Td - 5 .25 Td (n) Tj 1.2.3 0 Td (m) Tj ET",
+    "negative zero": b"-0 -0.75 5 5 re f -0. 0 5 5 re f BT /F1 9 Tf 0 1 -1 -0 30 40 Tm (a) Tj ET",
     "comments and junk": b"% note (\n0 0 5 5 re % more\r f > ] >> \0 0 0 6 6 re f",
     "empty": b"",
 }
@@ -86,6 +90,8 @@ HANDED_OVER = {
     "huge integer": b"BT /F1 12 Tf 99999999999999999999 0 Td (hi) Tj ET",
     "string that never ends": b"BT /F1 12 Tf (hi) Tj (oops ET",
     "form that draws itself": b"/Fm1 Do",
+    "operator with stray bytes": b"BT /F1 12 Tf\x95 (hi) Tj ET",
+    "very deep nesting": b"[" * 100_000,
 }
 
 
@@ -140,6 +146,32 @@ def test_random_bytes(pieces):
     content = b"BT /F1 10 Tf (a) Tj ET 0 0 5 5 re f " + b"".join(pieces)
     original, shimmed, _ = both(make_pdf(content))
     assert shimmed == original
+
+
+@pytest.mark.parametrize("ending", [b"", b"\n", b"\r", b"\r\n", b"\n\n", b"\r\n\n", b"\n\r\n", b"\r\r", b"\n\r", b"\n\n\n", b" \n"])
+def test_inline_image_data_ending(ending):
+    original, shimmed, handed_over = both(make_pdf(b"BI /W 1 /H 1 ID abc" + ending + b"EI Q"))
+    assert "raw=" in original[0]
+    assert shimmed == original
+    assert not handed_over
+
+
+def test_threads():
+    pdfs = [make_pdf(*[c for c in NATIVE.values()], forms={"Fm1": b"0 0 9 9 re S"}).getvalue() for _ in range(8)]
+
+    def read(data):
+        with pdfplumber.open(io.BytesIO(data)) as doc:
+            return [exact(page.objects) for page in doc.pages]
+
+    expected = read(pdfs[0])
+    speedshim.enable("pdfplumber", "pdfminer")
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        with ThreadPoolExecutor(8) as pool:
+            assert all(result == expected for result in pool.map(read, pdfs * 5))
+    finally:
+        sys.setswitchinterval(interval)
 
 
 def test_layout_parameters_use_the_original():

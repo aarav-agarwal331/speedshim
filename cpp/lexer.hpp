@@ -31,7 +31,7 @@ public:
 
 private:
     bool token(Val& out, int& punct);
-    bool compound(Val& out, int open);
+    bool compound(Val& out, int open, int depth = 0);
     void number(Val& out);
     void name(Val& out);
     void string(Val& out);

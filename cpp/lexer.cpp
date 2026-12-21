@@ -59,7 +59,8 @@ void Lexer::number(Val& out) {
     if (!dot) {
         if (digits > 15) throw Bail{"huge integer"};
         out.kind = Val::Int;
-        out.num = neg ? -(double)m + 0.0 : (double)m;
+        // Negated as an integer, because "-0" is the int 0 and must not become -0.0
+        out.num = (double)(neg ? -(long long)m : (long long)m);
         return;
     }
     out.kind = Val::Float;
@@ -222,7 +223,9 @@ bool Lexer::token_at(size_t pos, Val& out, const char*& punct, size_t& start, si
 
 // Fills `out` until the bracket that matches `open`. A closing bracket of another
 // type is ignored, which is what pdfminer does outside strict mode.
-bool Lexer::compound(Val& out, int open) {
+bool Lexer::compound(Val& out, int open, int depth) {
+    // This function calls itself, so a file of nothing but "[" could use up the C stack
+    if (depth > 100) throw Bail{"deeply nested array or dictionary"};
     out.kind = open == DICT_OPEN ? Val::Dict : Val::Array;
     out.str.clear();
     out.items.clear();
@@ -234,7 +237,7 @@ bool Lexer::compound(Val& out, int open) {
             if (v.kind == Val::Keyword) throw Bail{"operator inside an array or dictionary"};
             out.items.push_back(std::move(v));
         } else if (p == ARR_OPEN || p == DICT_OPEN) {
-            if (!compound(v, p)) return false;
+            if (!compound(v, p, depth + 1)) return false;
             out.items.push_back(std::move(v));
         } else if (p == PROC_OPEN) {
             throw Bail{"procedure"};
@@ -285,8 +288,18 @@ bool Lexer::inline_image(Val& out) {
     }
     i_ = j;
     std::string_view data = s_.substr(start, j - start - (end.size() + 1));
-    if (data.size() >= 2 && data.substr(data.size() - 2) == "\r\n") data.remove_suffix(2);
-    else if (!data.empty() && (data.back() == '\r' || data.back() == '\n')) data.remove_suffix(1);
+    // pdfminer strips the last line break with a regular expression ending in "$", which
+    // also matches just before a final "\n". Two breaks in a row can therefore both go.
+    auto ends = [&](std::string_view t) { return data.size() >= t.size() && data.substr(data.size() - t.size()) == t; };
+    if (ends("\r\n")) {
+        data.remove_suffix(2);
+    } else if (ends("\r")) {
+        data.remove_suffix(1);
+    } else if (ends("\n")) {
+        data.remove_suffix(1);
+        if (ends("\r\n")) data.remove_suffix(2);
+        else if (ends("\n")) data.remove_suffix(1);
+    }
     out.kind = Val::InlineImage;
     out.str.assign(data);
     if (end == "EI") pending_ei_ = true;
