@@ -13,10 +13,10 @@ import pdfplumber  # use it exactly as before
 |---|---|---|---|
 | pdfplumber: read every object on the page (`page.chars`, `page.rects`, ...) | 19.6 s | 1.9 s | **10x** |
 | pdfplumber: the same, then `page.extract_text()` | 21.5 s | 4.5 s | **5x** |
-| PyYAML: `yaml.safe_load` on 588 config files | 0.82 s | 0.11 s | **7x** |
+| PyYAML: `yaml.safe_load_all` on 588 config files | 0.75 s | 0.24 s | **3x** |
 
 PDF rows: 16 documents of 5 or more pages (up to 15 pages of each) on a 4-core Linux machine, Python 3.13.
-The YAML row is the speed of PyYAML's own C parser, which speedshim switches to when it is safe.
+YAML gets faster by using the C parser that PyYAML already ships, on files where it gives the same result.
 
 ## Same results
 
