@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+wheelhouse/
+.venv/
+.pytest_cache/
+.hypothesis/
+*.so
+*.pyd
+build.log
+.env

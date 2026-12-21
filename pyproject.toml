@@ -1,0 +1,24 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "speedshim"
+version = "0.1.0"
+description = "Makes pdfplumber, pdfminer.six and PyYAML faster without changing your code or their results."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "aarav-agarwal331" }]
+keywords = ["pdf", "pdfplumber", "pdfminer", "yaml", "performance", "cpp"]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8", "hypothesis>=6", "pdfplumber>=0.11.9", "pyyaml>=6"]
+
+[tool.scikit-build]
+wheel.packages = ["src/speedshim"]
+minimum-version = "build-system.requires"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
