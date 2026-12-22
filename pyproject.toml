@@ -35,3 +35,8 @@ test-extras = ["test"]
 test-command = "pytest {project}/tests -q"
 # Some of pdfplumber's own dependencies have no wheels for these
 test-skip = "*-musllinux_* *-win_arm64"
+
+# pdfminer needs cryptography, which has no wheels for Intel Macs from version 49
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_x86_64"
+before-test = 'pip install "cryptography<49"'

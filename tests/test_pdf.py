@@ -24,7 +24,7 @@ def restore():
 def exact(value) -> str:
     # repr tells 1 from 1.0 and shows every digit. Inline images are named after a
     # memory address by pdfminer itself, so that part can never match.
-    return re.sub(r"0x[0-9a-f]+|(?<='name': ')\d{12,}", "", repr(value))
+    return re.sub(r"0x[0-9a-f]+|(?<='name': ')\d{6,}", "", repr(value))
 
 
 def both(pdf):
