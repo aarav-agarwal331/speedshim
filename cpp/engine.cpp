@@ -4,8 +4,6 @@
 // Every operator follows pdfminer.pdfinterp. Where pdfminer would log a warning,
 // raise, or do something rare, the engine throws Bail instead of imitating it, and
 // the caller runs the original code for that page. See docs/DESIGN.md.
-#include <pybind11/pybind11.h>
-
 #include <algorithm>
 #include <functional>
 #include <memory>
@@ -13,27 +11,12 @@
 #include <unordered_map>
 
 #include "lexer.hpp"
+#include "python.hpp"
 
 namespace py = pybind11;
 using namespace speedshim;
 
 namespace {
-
-py::object to_py(Num n) {
-    PyObject* o = n.is_int ? PyLong_FromLongLong((long long)n.v) : PyFloat_FromDouble(n.v);
-    if (!o) throw py::error_already_set();
-    return py::reinterpret_steal<py::object>(o);
-}
-
-Num to_num(py::handle h) {
-    if (PyFloat_CheckExact(h.ptr())) return Num::f(PyFloat_AS_DOUBLE(h.ptr()));
-    if (PyLong_CheckExact(h.ptr())) {
-        double d = PyLong_AsDouble(h.ptr());
-        if (PyErr_Occurred()) throw py::error_already_set();
-        return make(d, true);
-    }
-    throw Bail{"not a plain number"};
-}
 
 Matrix to_matrix(py::handle h) {
     auto s = py::reinterpret_borrow<py::sequence>(h);
@@ -698,15 +681,6 @@ void Interp::show(const Val* items, size_t count) {
     ts.line = {x, y};
 }
 
-// A page can hold thousands of new dictionaries, none of them garbage. Python's cycle
-// collector would scan them again and again while they are being made.
-struct PauseGC {
-    bool was_on = PyGC_Disable();
-    ~PauseGC() {
-        if (was_on) PyGC_Enable();
-    }
-};
-
 void Engine::run(py::list streams, py::object env, py::object ctm) {
     std::vector<std::string_view> views;
     for (py::handle s : streams) {
@@ -833,6 +807,8 @@ py::list tokens(py::list streams, py::object literal, py::object keyword, py::ob
 
 }  // namespace
 
+void register_text(py::module_& mod);
+
 PYBIND11_MODULE(_pdf, mod) {
     K = new Keys();
     static py::exception<int> unsupported(mod, "Unsupported");
@@ -843,6 +819,7 @@ PYBIND11_MODULE(_pdf, mod) {
             PyErr_SetString(unsupported.ptr(), b.why);
         }
     });
+    register_text(mod);
     mod.def("tokens", &tokens);
     // Returned as a function so that Python binds it to instances like any method
     mod.def("token_method", [](py::object original, py::object parse_main, py::object literal, py::object keyword) {

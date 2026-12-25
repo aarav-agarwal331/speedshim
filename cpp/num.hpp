@@ -24,8 +24,8 @@ struct Bail {
 
 inline Num make(double v, bool is_int) {
     if (is_int) {
-        // Python ints never overflow. Past 2^53 a double no longer holds them exactly.
-        if (std::fabs(v) > 9007199254740992.0) throw Bail{"huge integer"};
+        // Python ints never overflow. From 2^53 on, a double may hold a rounded one.
+        if (std::fabs(v) >= 9007199254740992.0) throw Bail{"huge integer"};
         if (v == 0) v = 0;  // Python has no negative zero int
     }
     return {v, is_int};

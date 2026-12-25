@@ -10,7 +10,7 @@ endif()
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 find_package(pybind11 CONFIG REQUIRED)
 
-pybind11_add_module(_pdf cpp/engine.cpp cpp/lexer.cpp)
+pybind11_add_module(_pdf cpp/engine.cpp cpp/lexer.cpp cpp/text.cpp)
 target_include_directories(_pdf PRIVATE cpp)
 if(NOT MSVC)
   # Results must equal Python's to the last bit. Compilers may otherwise fuse a

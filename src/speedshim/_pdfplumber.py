@@ -24,12 +24,17 @@ from pdfminer.utils import MATRIX_IDENTITY, mult_matrix
 from pdfplumber.page import Page, fix_fontname_bytes
 from pdfplumber.utils import decode_text, resolve_all, resolve_and_decode
 
-from . import _pdf, _pdfminer
+from . import _pdf, _pdfminer, _pdfplumber_text
 from ._stats import Stats
 
 TESTED = {"0.11.9", "0.11.10", "0.11.11"}
 
-stats = Stats()
+class _PageStats(Stats):
+    def as_dict(self) -> dict:
+        return {**super().as_dict(), "text": _pdfplumber_text.as_dict()}
+
+
+stats = _PageStats()
 _original = Page.parse_objects
 # Font answers are kept per open document: {resource manager: {font id: _pdf.Font}}
 _fonts: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
@@ -190,9 +195,11 @@ def install() -> str | None:
         return f"untested pdfplumber version {pdfplumber.__version__}"
     reason = _pdfminer.unsupported()
     if reason is None:
+        _pdfplumber_text.install()
         Page.parse_objects = _parse_objects
     return reason
 
 
 def uninstall() -> None:
+    _pdfplumber_text.uninstall()
     Page.parse_objects = _original

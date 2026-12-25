@@ -11,11 +11,13 @@ import pdfplumber  # use it exactly as before
 
 | What | Before | After | |
 |---|---|---|---|
-| pdfplumber: read every object on the page (`page.chars`, `page.rects`, ...) | 19.6 s | 1.9 s | **10x** |
-| pdfplumber: the same, then `page.extract_text()` | 21.5 s | 4.5 s | **5x** |
+| pdfplumber: read every object on the page (`page.chars`, `page.rects`, ...) | 20.1 s | 2.1 s | **9x** |
+| pdfplumber: the same, then `page.extract_text()` | 22.1 s | 2.4 s | **9x** |
 | PyYAML: `yaml.safe_load_all` on 588 config files | 0.75 s | 0.24 s | **3x** |
 
-PDF rows: 16 documents of 5 or more pages (up to 15 pages of each) on a 4-core Linux machine, Python 3.13.
+PDF rows: 16 documents of 5 or more pages (up to 15 pages of each) on a 4-core Linux machine, Python 3.13,
+middle one of 5 runs. On pages that are already read, `extract_text()` is about 6x faster and `extract_words()`
+about 3x.
 YAML gets faster by using the C parser that PyYAML already ships, on files where it gives the same result.
 
 ## Same results
@@ -25,12 +27,15 @@ files of pdf.js, pdfplumber and pdfminer.six, and 1,000 PDFs collected from the 
 a number is an `int` or a `float`. The one thing ignored is the name of inline images, which pdfminer
 takes from a memory address, so it changes on every run anyway.
 
+Words and text were compared on 3,416 pages with text from the same PDFs, with up to 43 calls and settings per
+page: 113,459 comparisons, no differences.
+
 When speedshim meets something it does not reproduce exactly, it runs the original code for that page.
 That happened on 32 of those pages. `speedshim.status()` shows how often and why:
 
 ```python
 >>> speedshim.status()["pdfplumber"]
-{'fast': 2682, 'fallback': {'vertical writing': 3, ...}}
+{'fast': 2682, 'fallback': {'vertical writing': 3, ...}, 'text': {...}}
 ```
 
 PDFs can be damaged or malicious, so the engine was also run on about 16,000 deliberately corrupted files
@@ -41,7 +46,8 @@ It also leaves a library alone if you have a version it was not tested with. Tes
 
 ## What it does not speed up
 
-- Finding words and tables. That part of pdfplumber is still Python.
+- Finding tables. Reading the text inside their cells is faster, but finding the lines and cells is still Python.
+- `dedupe_chars` and `extract_text_simple`, which are still Python too.
 - `pdfplumber.open(..., laparams=...)` and pdfminer's own `extract_text`. Only parsing is faster there.
 - YAML with tabs, tags such as `!!str`, directives, or `?` next to brackets. PyYAML's two parsers can
   disagree on those, so they go to the original.
