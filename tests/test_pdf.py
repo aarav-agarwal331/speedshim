@@ -2,6 +2,7 @@
 
 import io
 import re
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -10,9 +11,11 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from pdfmaker import make_pdf
+from pdfplumber import page as page_module
 
 import speedshim
 from speedshim import _pdfplumber
+from speedshim._stats import Stats
 
 
 @pytest.fixture(autouse=True)
@@ -200,6 +203,71 @@ def test_untested_version_is_left_alone(monkeypatch):
     monkeypatch.setattr(pdfplumber, "__version__", "99.0")
     assert "99.0" in speedshim.enable("pdfplumber")["pdfplumber"]
     assert _pdfplumber.Page.parse_objects is _pdfplumber._original
+
+
+def test_version_with_other_internals_is_left_alone():
+    # The shims must not even be imported then: what they look for may not be there
+    code = """
+import pdfplumber, pdfplumber.utils.text as text, speedshim
+pdfplumber.__version__ = "0.10.4"
+del text.WordExtractor.get_char_dir
+result = speedshim.enable()
+assert "0.10.4" in result["pdfplumber"] and result["yaml"] == "on", result
+assert speedshim.status()["pdfplumber"] == {"fast": 0, "fallback": {}}
+speedshim.disable()
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def add_attribute(monkeypatch):
+    monkeypatch.setattr(page_module, "ALL_ATTRS", page_module.ALL_ATTRS | {"_text"})
+
+
+def replace_method(monkeypatch):
+    old = page_module.Page.process_object
+    monkeypatch.setattr(page_module.Page, "process_object", lambda self, obj: {**old(self, obj), "extra": 1})
+
+
+def replace_drawing(monkeypatch):
+    monkeypatch.setattr(page_module.PDFPageAggregatorWithMarkedContent, "render_char", lambda *args, **kwargs: 5.0)
+
+
+@pytest.mark.parametrize("change", [add_attribute, replace_method, replace_drawing])
+def test_replaced_page_reading_still_runs(change, monkeypatch):
+    plain, _, _ = both(make_pdf(NATIVE["marked content"]))
+    change(monkeypatch)
+    original, shimmed, handed_over = both(make_pdf(NATIVE["marked content"]))
+    assert shimmed == original != plain
+    assert handed_over == {"customised page reading": 1}
+
+
+def test_disable_keeps_a_replaced_method(monkeypatch):
+    speedshim.enable("pdfplumber")
+    monkeypatch.setattr(page_module.Page, "parse_objects", lambda self: {})
+    speedshim.disable("pdfplumber")
+    assert page_module.Page.parse_objects(None) == {}
+    assert "already replaced" in speedshim.enable("pdfplumber")["pdfplumber"]
+
+
+def test_normal_form_changed_between_pages():
+    def read():
+        with pdfplumber.open(make_pdf(b"BT /F1 9 Tf (\xae) Tj ET", b"BT /F1 9 Tf (\xae) Tj ET")) as doc:
+            first = doc.pages[0].chars[0]["text"]
+            doc.unicode_norm = "NFKC"
+            return first, doc.pages[1].chars[0]["text"]
+
+    assert read() == ("\ufb01", "fi")
+    speedshim.enable()
+    assert read() == ("\ufb01", "fi")
+
+
+def test_reasons_do_not_pile_up():
+    stats = Stats()
+    for i in range(1000):
+        stats.handed_over(ValueError(f"{i} " * 1000))
+    assert len(stats.fallback) <= 201
+    assert max(map(len, stats.fallback)) <= 100
+    assert sum(stats.fallback.values()) == 1000
 
 
 def test_unknown_name():

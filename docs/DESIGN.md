@@ -24,6 +24,7 @@ speedshim does all three in one pass in C++ and builds only the final dictionari
 | `cpp/lexer.cpp` | Bytes to tokens |
 | `cpp/engine.cpp` | Runs the operators and builds the dictionaries |
 | `cpp/text.cpp` | Groups characters into lines and words, and builds text |
+| `src/speedshim/_versions.py` | Checks that the installed library versions were tested, before anything is replaced |
 | `src/speedshim/_pdfplumber.py` | Connects the engine to pdfplumber: fonts, colour spaces, forms, images |
 | `src/speedshim/_pdfplumber_text.py` | Connects the text code to pdfplumber |
 | `src/speedshim/_pdfminer.py` | Uses the lexer for the rest of pdfminer (file structure, font tables) |
@@ -76,7 +77,7 @@ tuples, and Python's garbage collector then scanning them, took longer than ever
 never looks at them, so `_LazyTextMap` makes them only when someone does, such as `search`.
 
 **Other people's changes.** Programs sometimes replace pdfplumber's methods with their own. The shim checks
-for that on every call and runs the original code, so their version is still used.
+for that on every page and every call and runs the original code, so their version is still used.
 
 ## Giving up safely
 

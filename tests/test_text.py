@@ -5,6 +5,7 @@ import functools
 import io
 import logging
 import pickle
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -366,3 +367,30 @@ def test_text_map_keeps_the_text_it_was_made_from():
     del chars[1:]
     assert [letter for letter, _ in textmap.tuples] == ["a", "b", "c"]
     assert textmap.tuples[0][1] is chars[0]
+
+
+def test_text_map_with_replaced_pairs_can_be_copied():
+    speedshim.enable("pdfplumber")
+    textmap = utils.chars_to_textmap(line("abc"))
+    textmap.tuples = [("z", None)]
+    for again in (copy.copy(textmap), copy.deepcopy(textmap), pickle.loads(pickle.dumps(textmap))):
+        assert again.tuples == [("z", None)]
+
+
+def test_very_long_text_goes_to_the_original():
+    chars = [char("x" * 1_000_000, 5.0 * i, 1.0) for i in range(6)]
+    for function in ("extract_words", "extract_text"):
+        expected, got, handed_over = both(function, chars)
+        assert got == expected
+        assert set(handed_over) == {"very long text"}
+
+
+def test_helper_replaced_by_something_that_is_not_a_function():
+    code = """
+import functools, speedshim
+from pdfplumber import utils
+utils.text.cluster_objects = functools.partial(utils.text.cluster_objects)
+assert speedshim.enable("pdfplumber") == {"pdfplumber": "on"}
+assert "left alone" in speedshim.status()["pdfplumber"]["text"]
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)

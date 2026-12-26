@@ -86,8 +86,8 @@ def _native(call, extractor, *args, for_text: bool = False):
             stats.fast += 1
             return (result,)
         except Exception as e:
-            reason = str(e) or type(e).__name__
-    stats.fallback[reason] += 1
+            reason = e
+    stats.handed_over(reason)
     return None
 
 
@@ -107,6 +107,12 @@ def _extract_wordmap(self, chars):
     return _wordmap(self, chars) if result is None else original.WordMap(result[0])
 
 
+def _settle(textmap):
+    """Turn a _LazyTextMap that has its pairs into a plain TextMap."""
+    vars(textmap).pop("_pending", None)
+    textmap.__class__ = TextMap
+
+
 class _LazyTextMap(TextMap):
     """A TextMap that makes its (letter, character) pairs when they are first needed.
 
@@ -120,14 +126,14 @@ class _LazyTextMap(TextMap):
             pending = vars(self).get("_pending")
             if pending is not None:
                 vars(self).setdefault("tuples", _pdf.text_pairs(*pending))
-                self.__class__ = TextMap
-                vars(self).pop("_pending", None)
+                _settle(self)
             return vars(self)["tuples"]
         raise AttributeError(f"{TextMap.__name__!r} object has no attribute {name!r}")
 
     def __reduce_ex__(self, protocol):  # for copy and pickle
         self.tuples  # noqa: B018
-        return self.__reduce_ex__(protocol)
+        _settle(self)
+        return TextMap.__reduce_ex__(self, protocol)
 
 
 def _extractor(kwargs):
@@ -142,10 +148,15 @@ def _extractor(kwargs):
 
 @functools.wraps(_textmap)
 def _chars_to_textmap(chars, **kwargs):
-    if type(chars) is not list or not chars or (extractor := _extractor(kwargs)) is None:
+    if type(chars) is not list or not chars:
+        return _textmap(chars, **kwargs)
+    # In this order, so that the same mistake is reported if there are several
+    bbox = kwargs.get("layout_bbox") or original.objects_to_bbox(chars)
+    extractor = _extractor(kwargs)
+    if extractor is None:
         return _textmap(chars, **kwargs)
     options = {k: kwargs.get(k, default) for k, default in _TEXTMAP_DEFAULTS.items()}
-    options["layout_bbox"] = kwargs.get("layout_bbox") or original.objects_to_bbox(chars)
+    options["layout_bbox"] = bbox
     options["expansions"] = original.LIGATURES if options["expand_ligatures"] else {}
     result = _native(_pdf.textmap, extractor, chars, options, for_text=True)
     if result is None:
@@ -190,7 +201,8 @@ def _is_pdfplumbers(f) -> bool:
     # A wrapper can copy the original's name, but not the globals it runs with
     if isinstance(f, type):
         return f in (WordExtractor, WordMap, TextMap)
-    return f.__globals__ is vars(sys.modules.get(f.__module__, inspect)) and f.__module__.startswith("pdfplumber.utils.")
+    module = getattr(f, "__module__", None) or ""
+    return module.startswith("pdfplumber.utils.") and getattr(f, "__globals__", None) is vars(sys.modules[module])
 
 
 def install() -> None:

@@ -180,6 +180,7 @@ struct Settings {
         if (PyUnicode_IS_ASCII(text) && !expand_ascii) return text;
         PyObject* v = PyDict_GetItemWithError(expansions.ptr(), text);
         if (!v && PyErr_Occurred()) throw py::error_already_set();
+        if (v && !PyUnicode_CheckExact(v)) throw Bail{"odd ligatures"};  // changed since check_expansions
         return v ? v : text;
     }
 
@@ -201,6 +202,9 @@ using Text = std::vector<Py_UCS4>;
 
 void append(Text& out, PyObject* s) {
     Py_ssize_t n = PyUnicode_GET_LENGTH(s);
+    // One character can stand for a very long text in a PDF made to use up memory. Four
+    // bytes per letter would then cost more than the original does.
+    if ((size_t)n + out.size() > 5'000'000) throw Bail{"very long text"};
     for (Py_ssize_t i = 0; i < n; i++) out.push_back(PyUnicode_READ_CHAR(s, i));
 }
 
@@ -530,7 +534,7 @@ private:
     }
 
     void push(Py_UCS4 letter, int source) {
-        if (text.size() > 50'000'000) throw Bail{"very large layout"};
+        if (text.size() >= 50'000'000) throw Bail{"very large layout"};
         text.push_back(letter);
         sources_.push_back(source);
     }

@@ -12,5 +12,5 @@ One-time setup (5 minutes):
 Every release after that:
 
 1. Bump `version` in `pyproject.toml` and `src/speedshim/__init__.py`, add a line to CHANGELOG.md.
-2. Commit, then on GitHub: Releases > Draft a new release > tag `v0.1.0` > Publish.
-3. The `release` workflow builds ~40 wheels, tests each one, and uploads them to PyPI.
+2. Commit, then on GitHub: Releases > Draft a new release > tag `vX.Y.Z` > Publish.
+3. The `release` workflow builds about 40 wheels, tests all but the Windows ARM and musllinux ones, and uploads them to PyPI.

@@ -41,7 +41,7 @@ That happened on 32 of those pages. `speedshim.status()` shows how often and why
 PDFs can be damaged or malicious, so the engine was also run on about 16,000 deliberately corrupted files
 with memory checking (AddressSanitizer and UBSan) on. It found no memory errors.
 
-It also leaves a library alone if you have a version it was not tested with. Tested: pdfplumber 0.11.9 to
+It also leaves pdfplumber and pdfminer.six alone if you have a version it was not tested with. Tested: pdfplumber 0.11.9 to
 0.11.11 with pdfminer.six 20251230 and 20260107.
 
 ## What it does not speed up
@@ -62,4 +62,4 @@ speedshim.enable("pdfplumber", "pdfminer")
 speedshim.disable()
 ```
 
-How it works: [docs/DESIGN.md](docs/DESIGN.md). MIT licensed.
+How it works: [docs/DESIGN.md](https://github.com/aarav-agarwal331/speedshim/blob/main/docs/DESIGN.md). MIT licensed.

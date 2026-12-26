@@ -8,10 +8,11 @@ colour spaces and embedded forms and images by asking pdfminer's own classes.
 
 from __future__ import annotations
 
+import sys
 import weakref
+from types import FunctionType
 from unicodedata import normalize
 
-import pdfplumber
 from pdfminer import settings
 from pdfminer.cmapdb import IdentityCMap, IdentityCMapByte
 from pdfminer.layout import LTFigure, LTImage
@@ -21,13 +22,12 @@ from pdfminer.pdfinterp import LITERAL_FORM, LITERAL_IMAGE, PDFPageInterpreter
 from pdfminer.pdftypes import PDFStream, dict_value, list_value, stream_value
 from pdfminer.psparser import LIT
 from pdfminer.utils import MATRIX_IDENTITY, mult_matrix
+from pdfplumber import page as original
 from pdfplumber.page import Page, fix_fontname_bytes
 from pdfplumber.utils import decode_text, resolve_all, resolve_and_decode
 
-from . import _pdf, _pdfminer, _pdfplumber_text
+from . import _pdf, _pdfplumber_text
 from ._stats import Stats
-
-TESTED = {"0.11.9", "0.11.10", "0.11.11"}
 
 class _PageStats(Stats):
     def as_dict(self) -> dict:
@@ -36,7 +36,18 @@ class _PageStats(Stats):
 
 stats = _PageStats()
 _original = Page.parse_objects
-# Font answers are kept per open document: {resource manager: {font id: _pdf.Font}}
+
+# The code the engine stands in for. If someone has replaced any of it, theirs has to run.
+_STANDS_IN_FOR = [
+    (cls, name, f)
+    for cls in (*original.PDFPageAggregatorWithMarkedContent.__mro__[:-1], PDFPageInterpreter)
+    for name, f in vars(cls).items()
+    if isinstance(f, FunctionType)
+] + [(Page, name, vars(Page)[name]) for name in ("process_object", "iter_layout_objects", "point2coord")]
+_AGGREGATOR = original.PDFPageAggregatorWithMarkedContent
+_ATTRS = frozenset(original.ALL_ATTRS)
+
+# Font answers are kept per open document: {resource manager: {(font id, normal form): _pdf.Font}}
 _fonts: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
@@ -85,10 +96,11 @@ class _Resources:
         if font is None:
             raise _pdf.Unsupported("undefined font")
         cache = _fonts.setdefault(self.page.pdf.rsrcmgr, {})
-        if id(font) not in cache:
+        key = id(font), self.page.pdf.unicode_norm
+        if key not in cache:
             # The native font keeps `font` alive, so its id cannot be reused
-            cache[id(font)] = _pdf.Font(_FontInfo(font, self.page.pdf.unicode_norm))
-        return cache[id(font)]
+            cache[key] = _pdf.Font(_FontInfo(font, self.page.pdf.unicode_norm))
+        return cache[key]
 
     literal = staticmethod(LIT)
 
@@ -170,6 +182,15 @@ def native_objects(page: Page) -> dict[str, list]:
     return engine.objects
 
 
+def _customised() -> bool:
+    return (
+        any(vars(cls).get(name) is not f for cls, name, f in _STANDS_IN_FOR)
+        or original.ALL_ATTRS != _ATTRS
+        or original.PDFPageAggregatorWithMarkedContent is not _AGGREGATOR
+        or original.PDFPageInterpreter is not PDFPageInterpreter
+    )
+
+
 def _parse_objects(self: Page):
     if type(self) is not Page:
         reason = "customised page class"
@@ -179,27 +200,33 @@ def _parse_objects(self: Page):
         reason = "layout already computed"
     elif settings.STRICT:
         reason = "strict mode"
+    elif _customised():
+        reason = "customised page reading"
     else:
         try:
             objects = native_objects(self)
             stats.fast += 1
             return objects
         except Exception as e:
-            reason = str(e) or type(e).__name__
-    stats.fallback[reason] += 1
+            reason = e
+    stats.handed_over(reason)
     return _original(self)
 
 
 def install() -> str | None:
-    if pdfplumber.__version__ not in TESTED:
-        return f"untested pdfplumber version {pdfplumber.__version__}"
-    reason = _pdfminer.unsupported()
-    if reason is None:
-        _pdfplumber_text.install()
-        Page.parse_objects = _parse_objects
-    return reason
+    _pdfplumber_text.install()
+    # Checks what was there when this module was first imported. Later changes are
+    # noticed page by page.
+    functions = [*_STANDS_IN_FOR, (Page, "parse_objects", _original)]
+    if Page.parse_objects not in (_original, _parse_objects) or any(
+        getattr(f, "__globals__", None) is not vars(sys.modules[cls.__module__]) for cls, _, f in functions
+    ):
+        return "on for text only: page reading already replaced by something else"
+    Page.parse_objects = _parse_objects
+    return None
 
 
 def uninstall() -> None:
     _pdfplumber_text.uninstall()
-    Page.parse_objects = _original
+    if Page.parse_objects is _parse_objects:  # otherwise it is someone else's by now
+        Page.parse_objects = _original

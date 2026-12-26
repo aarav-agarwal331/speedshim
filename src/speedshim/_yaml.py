@@ -58,19 +58,19 @@ def _customised() -> bool:
 def _load(stream):
     """Every document in `stream`, or None and a stream for the Python loader."""
     if _customised():
-        stats.fallback["custom tags on SafeLoader"] += 1
+        stats.handed_over("custom tags on SafeLoader")
         return None, stream
     again = stream
     if not isinstance(stream, (str, bytes)):
         data = stream.read()
         again, stream = _Reread(data, getattr(stream, "name", None)), data
     if _differs(stream):
-        stats.fallback["syntax the parsers disagree on"] += 1
+        stats.handed_over("syntax the parsers disagree on")
         return None, again
     try:
         documents = list(yaml.load_all(stream, Loader=yaml.CSafeLoader))
     except Exception:
-        stats.fallback["rejected by the C parser"] += 1
+        stats.handed_over("rejected by the C parser")
         return None, again
     return documents, again
 

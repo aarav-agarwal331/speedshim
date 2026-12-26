@@ -49,3 +49,15 @@ jobs:
           python-version: "3.13"
       - run: pip install ".[test]" "pdfplumber==${{ matrix.pdfplumber }}"
       - run: pytest -q
+
+  untested-version:
+    # An older pdfplumber must be left alone, not break
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install . pyyaml pdfplumber==0.10.4
+      - run: |
+          python -c "import speedshim; r = speedshim.enable(); print(r, speedshim.status()); speedshim.disable(); assert 'untested' in r['pdfplumber'] and r['yaml'] == 'on'"

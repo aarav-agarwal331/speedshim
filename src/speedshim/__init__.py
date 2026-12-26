@@ -11,9 +11,13 @@ to the original whenever it meets something it does not reproduce exactly.
 from __future__ import annotations
 
 import importlib
+import sys
 from importlib.util import find_spec
 
-__version__ = "0.1.0"
+from ._stats import Stats
+from ._versions import untested
+
+__version__ = "0.2.0"
 __all__ = ["disable", "enable", "status"]
 
 # shim name -> (module here, package it needs)
@@ -42,21 +46,21 @@ def enable(*names: str) -> dict[str, str]:
         if find_spec(_SHIMS[name][1] if name in _SHIMS else name) is None and name in _SHIMS:
             result[name] = "not installed"
         else:
-            result[name] = _shim(name).install() or "on"
+            result[name] = untested(name) or _shim(name).install() or "on"
     return result
 
 
 def disable(*names: str) -> None:
     """Put the original functions back."""
     for name in names or _SHIMS:
-        if name not in _SHIMS or find_spec(_SHIMS[name][1]) is not None:
+        if name not in _SHIMS or f"{__name__}.{_SHIMS[name][0]}" in sys.modules:
             _shim(name).uninstall()
 
 
 def status() -> dict[str, dict]:
     """How often each shim did the work, and why it handed over when it didn't."""
     return {
-        name: _shim(name).stats.as_dict()
+        name: (Stats() if untested(name) else _shim(name).stats).as_dict()
         for name, (_, package) in _SHIMS.items()
         if find_spec(package) is not None
     }
